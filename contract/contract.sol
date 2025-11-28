@@ -1,49 +1,84 @@
-// // SPDX-License-Identifier: MIT
-// pragma solidity ^0.8.0;
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
 
-// contract MultiWill {
-//     struct Will {
-//         address recipient;
-//         uint256 amount;
-//         bool claimed;
-//     }
+contract IncomeLog {
+    // Every income entry
+    struct IncomeEntry {
+        address from;      // kisne paisa bheja
+        uint256 amount;    // kitna amount (in wei)
+        uint256 timestamp; // kab bheja (block time)
+        string note;       // optional note / reason
+    }
 
-//     mapping(address => Will[]) public wills; // Each owner can have multiple wills
+    // All income records
+    IncomeEntry[] private entries;
 
-//     function createWill(address _recipient) public payable {
-//         require(_recipient != address(0), "Invalid recipient address");
-//         require(msg.value > 0, "Amount must be greater than zero");
+    // Contract owner (jisne deploy kiya)
+    address public owner;
 
-//         wills[msg.sender].push(Will({
-//             recipient: _recipient,
-//             amount: msg.value,
-//             claimed: false
-//         }));
-//     }
+    // Events (for front-end / logs)
+    event IncomeAdded(
+        uint256 indexed index,
+        address indexed from,
+        uint256 amount,
+        string note
+    );
 
-//     function claimWill(address _owner, uint256 _index) public {
-//         require(_index < wills[_owner].length, "Invalid will index");
+    event Withdraw(address indexed to, uint256 amount);
 
-//         Will storage userWill = wills[_owner][_index];
-//         require(msg.sender == userWill.recipient, "Only recipient can claim");
-//         require(!userWill.claimed, "Already claimed");
-//         require(userWill.amount > 0, "No funds to claim");
+    // ✅ No input in deployment – simple constructor
+    constructor() {
+        owner = msg.sender; // deploy karne wala owner ban jaata hai
+    }
 
-//         userWill.claimed = true;
-//         payable(userWill.recipient).transfer(userWill.amount);
-//     }
+    // 🔹 Add an income entry by sending ETH
+    function addIncome(string calldata note) external payable {
+        require(msg.value > 0, "Send some ether");
 
-//     function getMyWillsCount() public view returns (uint256) {
-//         return wills[msg.sender].length;
-//     }
+        entries.push(
+            IncomeEntry({
+                from: msg.sender,
+                amount: msg.value,
+                timestamp: block.timestamp,
+                note: note
+            })
+        );
 
-//     function getWill(address _owner, uint256 _index) public view returns (address recipient, uint256 amount, bool claimed) {
-//         require(_index < wills[_owner].length, "Invalid will index");
-//         Will memory userWill = wills[_owner][_index];
-//         return (userWill.recipient, userWill.amount, userWill.claimed);
-//     }
+        emit IncomeAdded(entries.length - 1, msg.sender, msg.value, note);
+    }
 
-//     function getContractBalance() public view returns (uint256) {
-//         return address(this).balance;
-//     }
-// }
+    // 🔹 Get one income entry by index
+    function getEntry(uint256 index)
+        external
+        view
+        returns (
+            address from,
+            uint256 amount,
+            uint256 timestamp,
+            string memory note
+        )
+    {
+        require(index < entries.length, "Index out of range");
+        IncomeEntry storage e = entries[index];
+        return (e.from, e.amount, e.timestamp, e.note);
+    }
+
+    // 🔹 Total number of incomes stored
+    function getTotalEntries() external view returns (uint256) {
+        return entries.length;
+    }
+
+    // 🔹 Check how much ETH is stored in this contract
+    function getContractBalance() external view returns (uint256) {
+        return address(this).balance;
+    }
+
+    // 🔹 Owner can withdraw ETH from the contract
+    function withdraw(address payable to, uint256 amount) external {
+        require(msg.sender == owner, "Only owner can withdraw");
+        require(amount <= address(this).balance, "Not enough balance");
+
+        to.transfer(amount);
+        emit Withdraw(to, amount);
+    }
+}
